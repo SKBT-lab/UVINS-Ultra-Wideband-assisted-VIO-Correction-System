@@ -28,7 +28,7 @@ date: "2026-12-24"
 UVINS adds three UWB ranges to VINS-Fusion (stereo + IMU): an EKF and a small Ceres window compute a position correction `dP`, which is handed to the VINS estimator. The unchanged node was built on ROS Noetic and run on the authors' own bag, with UWB and without it, against the motion capture recorded in the same bag.
 
 - The system runs on the whole bag, with every expected pose, and tracks it with an error of about 0.10 m.
-- **UWB makes no measurable difference on this bag:** median 0.103 m with it, 0.104 m without it. The criterion fixed beforehand (UWB lower than VIO) is met by 1 mm, but runs of the same mode differ by up to 14 mm. The PASS of the demo is not evidence of an improvement.
+- **UWB makes no clear difference on this bag:** median 0.103 m with it, 0.104 m without it (a second set: 0.101 and 0.104 m). The criterion fixed beforehand (UWB lower than VIO) is met by 1 mm, but runs of the same mode differ by up to 14 mm. The PASS of the demo is not evidence of an improvement.
 - **Likely reason, measured in one instrumented run:** `dP` only changes the starting point of the VINS optimization, which then returns to its own solution. About 0.05 % of the correction was left.
 - **The paper's main contribution is not in the released code:** the anchor positions are read from `config/uwb.yaml` and stay fixed. There is no anchor initialization or refinement.
 - **No comparison with the paper's numbers:** no public full text was found.
@@ -94,6 +94,17 @@ Bag at 0.5x, `--cpus=3`, ATE RMSE in metres. Every run: 100 % of the expected po
 
 Both modes have the same remaining error: the estimated trajectory is about 5 % too large (with a free scale the ATE falls to 0.04 to 0.06 m).
 
+### Second set, with the files of this branch (0.5x)
+
+The image was built again from a fresh clone and the demo run once more: 10 complete runs, no crash, no reboot (85 to 87 corrections in the UWB runs).
+
+| Topic | With UWB, 5 runs, SE(3) | Median | VIO alone, 5 runs, SE(3) | Median |
+| --- | --- | --- | --- | --- |
+| `imu_propagate` | 0.102, 0.109, 0.101, 0.101, 0.091 | 0.101 | 0.103, 0.114, 0.104, 0.104, 0.104 | 0.104 |
+| `odometry` | 0.102, 0.101, 0.101, 0.101, 0.090 | 0.101 | 0.103, 0.103, 0.103, 0.103, 0.103 | 0.103 |
+
+Both sets together (10 + 10 runs): the mean with UWB is 2.6 mm lower on `imu_propagate` (rank test, p = 0.06) and 2.1 mm lower on `odometry` (p = 0.014). This test was chosen after the runs. A very small effect is therefore possible, about 2 % of the error and far below the spread between runs (up to 24 mm). It is not the correction of the drift that `dP` asks for (median 0.24 m).
+
 ### Authors' playback rate (1.0x)
 
 | Topic | With UWB, 5 runs, SE(3) | VIO alone, 5 runs, SE(3) |
@@ -101,7 +112,7 @@ Both modes have the same remaining error: the estimated trajectory is about 5 % 
 | `odometry` (after each window solve) | 0.101, 0.101, 0.103, 0.098, 0.102 | 0.103, 0.104, 0.104, 0.090, 0.103 |
 | `imu_propagate` | 0.283, 0.102, 0.531, 0.586, 0.103 | 0.738, 0.591, 0.589, 0.314, 0.104 |
 
-The demo also prints PASS here (medians 0.283 and 0.589 m), but this gap does not show an effect of UWB. `odometry` is equal in both modes. The errors of `imu_propagate` (up to 3 m, between about 17 and 41 s) are absent at 0.5x. The probable cause is that the estimator falls behind on 3 shared CPUs, so that the IMU prediction runs for too long without an update.
+The demo also prints PASS here (medians 0.283 and 0.589 m), but this gap does not show an effect of UWB. `odometry` is equal in both modes. The errors of `imu_propagate` (up to 3 m, between about 17 and 41 s) are absent at 0.5x. The probable cause is that the estimator falls behind on 3 CPU cores, so that the IMU prediction runs for too long without an update.
 
 ### Why the corrections have no effect (diagnostic)
 
@@ -120,7 +131,7 @@ A scratch copy with only extra `printf` lines was run once at 0.5x (UWB 0.101 m,
 | 2 | 0.6 % | 0.105 m | 0.107 m |
 | 8 (released) | under 0.1 % | 0.101 m | 0.089 m |
 
-So the correction stays only if the solver stops after its first iteration. One run per row: the ATE values show no trend by themselves. No other output of the released node (`path`, `odometry`, `imu_propagate`, `keyframe_pose`) adds `dP`; the marginalization prior is built from the poses after the solve. The logger also subscribes to `/UWB_module/optimization_result`, but no code in the repository publishes it.
+With one iteration the part left varies much between corrections (median 36 %, some nearly 100 %). So in these runs a large part stays only if the solver stops after its first iteration. One run per row: the ATE values show no trend by themselves. No other output of the released node (`path`, `odometry`, `imu_propagate`, `keyframe_pose`) adds `dP`; the marginalization prior is built from the poses after the solve. The logger also subscribes to `/UWB_module/optimization_result`, but no code in the repository publishes it.
 
 Questions for the authors: is the correction meant to survive the window optimization, for example as a prior or as a separate transform like that of loop closure? Is this the version used for the paper?
 
